@@ -1,22 +1,50 @@
-
 import pytest
-import app as app_module
-
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-app = app_module.app
-client = TestClient(app)
+import app as app_module
+import models
+from database import Base
+
+
+SQLALCHEMY_DATABASE_URL = "sqlite://"
+
+test_engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+
+TestingSessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=test_engine,
+)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app_module.app.dependency_overrides[app_module.get_db] = override_get_db
+
+client = TestClient(app_module.app)
 
 
 @pytest.fixture(autouse=True)
-def clear_users():
-    app_module.users.clear()
-    app_module.next_user_id = 1
+def reset_database():
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
 
     yield
 
-    app_module.users.clear()
-    app_module.next_user_id = 1
+    Base.metadata.drop_all(bind=test_engine)
 
 
 def test_home():
@@ -113,3 +141,22 @@ def test_delete_user():
     assert response.status_code == 200
     assert response.json()["message"] == "User deleted successfully"
 
+
+def test_duplicate_email():
+    client.post(
+        "/users",
+        json={
+            "name": "Ahmad",
+            "email": "ahmad@example.com",
+        },
+    )
+
+    response = client.post(
+        "/users",
+        json={
+            "name": "Ali",
+            "email": "ahmad@example.com",
+        },
+    )
+
+    assert response.status_code == 409
