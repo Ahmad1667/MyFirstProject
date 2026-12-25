@@ -49,9 +49,7 @@ def test_home():
     response = client.get("/")
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": "My AI Development Environment is Ready."
-    }
+    assert response.json() == {"message": "My AI Development Environment is Ready."}
 
 
 def test_health():
@@ -163,21 +161,18 @@ def test_duplicate_email():
 def test_missing_user():
     assert client.get("/users/999").status_code == 404
     assert client.delete("/users/999").status_code == 404
-    response = client.put(
-        "/users/999", json={"name": "A", "email": "a@example.com"}
-    )
+    response = client.put("/users/999", json={"name": "A", "email": "a@example.com"})
     assert response.status_code == 404
 
 
 def test_invalid_email():
-    response = client.post(
-        "/users", json={"name": "A", "email": "invalid"}
-    )
+    response = client.post("/users", json={"name": "A", "email": "invalid"})
     assert response.status_code == 422
 
 
 def test_duplicate_commit_rolls_back():
     from fastapi import HTTPException
+
     from app import models
     from app.main import commit_user
 
@@ -193,6 +188,7 @@ def test_duplicate_commit_rolls_back():
 
 def test_update_duplicate_commit_rolls_back():
     from fastapi import HTTPException
+
     from app import models
     from app.main import commit_user
 
@@ -211,6 +207,7 @@ def test_update_duplicate_commit_rolls_back():
 
 def test_other_integrity_errors_propagate():
     from sqlalchemy.exc import IntegrityError
+
     from app import models
     from app.main import commit_user
 
@@ -219,4 +216,3 @@ def test_other_integrity_errors_propagate():
         with pytest.raises(IntegrityError):
             commit_user(db, "new@example.com")
         assert db.query(models.User).count() == 0
-
