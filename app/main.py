@@ -1,24 +1,18 @@
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.database import Base, SessionLocal, engine
-
-Base.metadata.create_all(bind=engine)
+from app.auth import AdminUser, CurrentUser, DatabaseSession
+from app.routers.auth import router as auth_router
+from app.security import hash_password
 
 app = FastAPI(
     title="MyFirstProject API",
-    version="3.0.0",
+    version="4.0.0",
 )
 
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+app.include_router(auth_router)
 
 
 def commit_user(db: Session, email: str, excluded_id: int | None = None):
@@ -30,8 +24,19 @@ def commit_user(db: Session, email: str, excluded_id: int | None = None):
         if excluded_id is not None:
             query = query.filter(models.User.id != excluded_id)
         if query.first():
-            raise HTTPException(status_code=409, detail="Email already exists")
+            raise HTTPException(
+                status_code=409,
+                detail="Email already exists",
+            ) from None
         raise
+
+
+def check_user_access(user_id: int, current_user: models.User):
+    if current_user.id != user_id and not current_user.is_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied",
+        )
 
 
 @app.get("/")
@@ -45,7 +50,7 @@ def health_check():
 
 
 @app.post("/users", response_model=schemas.UserResponse, status_code=201)
-def create_user(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
+def create_user(user_data: schemas.UserCreate, db: DatabaseSession):
     existing_user = (
         db.query(models.User).filter(models.User.email == user_data.email).first()
     )
@@ -59,6 +64,9 @@ def create_user(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
     user = models.User(
         name=user_data.name,
         email=user_data.email,
+        hashed_password=hash_password(user_data.password),
+        is_admin=False,
+        is_active=True,
     )
 
     db.add(user)
@@ -69,19 +77,21 @@ def create_user(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
 
 
 @app.get("/users", response_model=list[schemas.UserResponse])
-def get_users(db: Session = Depends(get_db)):
+def get_users(db: DatabaseSession, admin: AdminUser):
     return db.query(models.User).all()
 
 
 @app.get("/users/{user_id}", response_model=schemas.UserResponse)
-def get_user(user_id: int, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+def get_user(
+    user_id: int,
+    db: DatabaseSession,
+    current_user: CurrentUser,
+):
+    check_user_access(user_id, current_user)
+    user = db.get(models.User, user_id)
 
     if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found",
-        )
+        raise HTTPException(status_code=404, detail="User not found")
 
     return user
 
@@ -89,16 +99,15 @@ def get_user(user_id: int, db: Session = Depends(get_db)):
 @app.put("/users/{user_id}", response_model=schemas.UserResponse)
 def update_user(
     user_id: int,
-    user_data: schemas.UserCreate,
-    db: Session = Depends(get_db),
+    user_data: schemas.UserUpdate,
+    db: DatabaseSession,
+    current_user: CurrentUser,
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    check_user_access(user_id, current_user)
+    user = db.get(models.User, user_id)
 
     if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found",
-        )
+        raise HTTPException(status_code=404, detail="User not found")
 
     existing_user = (
         db.query(models.User)
@@ -125,13 +134,20 @@ def update_user(
 
 
 @app.delete("/users/{user_id}")
-def delete_user(user_id: int, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+def delete_user(
+    user_id: int,
+    db: DatabaseSession,
+    admin: AdminUser,
+):
+    user = db.get(models.User, user_id)
 
     if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.is_admin:
         raise HTTPException(
-            status_code=404,
-            detail="User not found",
+            status_code=403,
+            detail="Cannot delete administrator account",
         )
 
     db.delete(user)

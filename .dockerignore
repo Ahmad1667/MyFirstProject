@@ -5,3 +5,9 @@ __pycache__/
 .ruff_cache/
 .env
 *.pyc
+.env*
+data/
+*.db
+*.db-*
+scratch.py
+tatus

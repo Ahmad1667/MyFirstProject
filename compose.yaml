@@ -1,5 +1,7 @@
 services:
   app:
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT secret required}
     build: .
     image: myfirstproject:latest
     container_name: myfirstproject-app
