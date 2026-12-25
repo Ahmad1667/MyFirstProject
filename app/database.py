@@ -1,7 +1,14 @@
+
+from pathlib import Path
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./users.db"
+
+DATA_DIR = Path("data")
+DATA_DIR.mkdir(exist_ok=True)
+
+SQLALCHEMY_DATABASE_URL = "sqlite:///./data/users.db"
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,

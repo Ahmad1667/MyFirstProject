@@ -4,10 +4,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import app as app_module
-import models
-from database import Base
-
+from app.database import Base
+from app.main import app, get_db
 
 SQLALCHEMY_DATABASE_URL = "sqlite://"
 
@@ -32,9 +30,9 @@ def override_get_db():
         db.close()
 
 
-app_module.app.dependency_overrides[app_module.get_db] = override_get_db
+app.dependency_overrides[get_db] = override_get_db
 
-client = TestClient(app_module.app)
+client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
@@ -160,3 +158,65 @@ def test_duplicate_email():
     )
 
     assert response.status_code == 409
+
+
+def test_missing_user():
+    assert client.get("/users/999").status_code == 404
+    assert client.delete("/users/999").status_code == 404
+    response = client.put(
+        "/users/999", json={"name": "A", "email": "a@example.com"}
+    )
+    assert response.status_code == 404
+
+
+def test_invalid_email():
+    response = client.post(
+        "/users", json={"name": "A", "email": "invalid"}
+    )
+    assert response.status_code == 422
+
+
+def test_duplicate_commit_rolls_back():
+    from fastapi import HTTPException
+    from app import models
+    from app.main import commit_user
+
+    with TestingSessionLocal() as db:
+        db.add(models.User(name="A", email="a@example.com"))
+        db.commit()
+        db.add(models.User(name="B", email="a@example.com"))
+        with pytest.raises(HTTPException) as exc:
+            commit_user(db, "a@example.com")
+        assert exc.value.status_code == 409
+        assert db.query(models.User).count() == 1
+
+
+def test_update_duplicate_commit_rolls_back():
+    from fastapi import HTTPException
+    from app import models
+    from app.main import commit_user
+
+    with TestingSessionLocal() as db:
+        db.add(models.User(name="A", email="a@example.com"))
+        bob = models.User(name="B", email="b@example.com")
+        db.add(bob)
+        db.commit()
+        bob_id = bob.id
+        bob.email = "a@example.com"
+        with pytest.raises(HTTPException) as exc:
+            commit_user(db, "a@example.com", bob_id)
+        assert exc.value.status_code == 409
+        assert db.get(models.User, bob_id).email == "b@example.com"
+
+
+def test_other_integrity_errors_propagate():
+    from sqlalchemy.exc import IntegrityError
+    from app import models
+    from app.main import commit_user
+
+    with TestingSessionLocal() as db:
+        db.add(models.User(name=None, email="new@example.com"))
+        with pytest.raises(IntegrityError):
+            commit_user(db, "new@example.com")
+        assert db.query(models.User).count() == 0
+
