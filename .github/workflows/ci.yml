@@ -31,7 +31,7 @@ jobs:
         run: ruff check app tests --ignore B008
 
       - name: Run tests
-        run: python -m pytest -v
+        run: JWT_SECRET_KEY=$(openssl rand -hex 32) python -m pytest -v
 
       - name: Security audit
         run: python -m pip_audit
