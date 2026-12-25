@@ -5,3 +5,10 @@ __pycache__/
 *.py[cod]
 .env
 *.db
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+*.db-*
+.env*

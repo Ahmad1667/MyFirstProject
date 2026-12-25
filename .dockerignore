@@ -11,3 +11,4 @@ data/
 *.db-*
 scratch.py
 tatus
+frontend/
