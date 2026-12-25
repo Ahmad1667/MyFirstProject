@@ -1,5 +1,5 @@
-from sqlalchemy.exc import IntegrityError
 from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -36,9 +36,7 @@ def commit_user(db: Session, email: str, excluded_id: int | None = None):
 
 @app.get("/")
 def read_root():
-    return {
-        "message": "My AI Development Environment is Ready."
-    }
+    return {"message": "My AI Development Environment is Ready."}
 
 
 @app.get("/health")
@@ -49,9 +47,7 @@ def health_check():
 @app.post("/users", response_model=schemas.UserResponse, status_code=201)
 def create_user(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
     existing_user = (
-        db.query(models.User)
-        .filter(models.User.email == user_data.email)
-        .first()
+        db.query(models.User).filter(models.User.email == user_data.email).first()
     )
 
     if existing_user:
@@ -79,11 +75,7 @@ def get_users(db: Session = Depends(get_db)):
 
 @app.get("/users/{user_id}", response_model=schemas.UserResponse)
 def get_user(user_id: int, db: Session = Depends(get_db)):
-    user = (
-        db.query(models.User)
-        .filter(models.User.id == user_id)
-        .first()
-    )
+    user = db.query(models.User).filter(models.User.id == user_id).first()
 
     if not user:
         raise HTTPException(
@@ -100,11 +92,7 @@ def update_user(
     user_data: schemas.UserCreate,
     db: Session = Depends(get_db),
 ):
-    user = (
-        db.query(models.User)
-        .filter(models.User.id == user_id)
-        .first()
-    )
+    user = db.query(models.User).filter(models.User.id == user_id).first()
 
     if not user:
         raise HTTPException(
@@ -138,11 +126,7 @@ def update_user(
 
 @app.delete("/users/{user_id}")
 def delete_user(user_id: int, db: Session = Depends(get_db)):
-    user = (
-        db.query(models.User)
-        .filter(models.User.id == user_id)
-        .first()
-    )
+    user = db.query(models.User).filter(models.User.id == user_id).first()
 
     if not user:
         raise HTTPException(
